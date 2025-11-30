@@ -1,7 +1,9 @@
+import { ChannelCredentials, ServiceError } from '@grpc/grpc-js';
 import ExternalAPI from '@server/api/externalapi';
 import type { TvShowProvider } from '@server/api/provider';
 import cacheManager from '@server/lib/cache';
 import { getSettings } from '@server/lib/settings';
+import { metadata_cache } from '@server/__generated__/metadata_cache/v1/cache';
 import { sortBy } from 'lodash';
 import type {
   TmdbCollection,
@@ -279,18 +281,44 @@ class TheMovieDb extends ExternalAPI implements TvShowProvider {
     language?: string;
   }): Promise<TmdbMovieDetails> => {
     try {
-      const data = await this.get<TmdbMovieDetails>(
-        `/movie/${movieId}`,
-        {
-          params: {
-            language,
-            append_to_response:
-              'credits,external_ids,videos,keywords,release_dates,watch/providers',
-            include_video_language: language + ', en',
-          },
-        },
-        43200
-      );
+      const client = new metadata_cache.v1.MetadataCacheServiceClient("192.168.7.20:3000", ChannelCredentials.createInsecure())
+      let req = new metadata_cache.v1.GetMovieRequest()
+      req.id = new metadata_cache.v1.MovieIdentifier({ tmdb_id: movieId.toString() });
+      const promise = new Promise<metadata_cache.v1.GetMovieResponse>((res, rej) => client.GetMovie(req, (error: ServiceError | null, response: metadata_cache.v1.GetMovieResponse | undefined) => {
+        if (error || !response) {
+          rej(error)
+        } else {
+          res(response)
+        }
+      }))
+      const response = await promise
+      const metadata = response.metadata
+
+      const data: TmdbMovieDetails = {
+        id: parseInt(metadata.tmdb_id),
+        title: metadata.title,
+        overview: metadata.description,
+        original_title: metadata.title,
+        adult: false,
+        budget: 0,
+        external_ids: {},
+        credits: { cast: [], crew: [] },
+        keywords: { keywords: [] },
+        genres: [],
+        popularity: 0,
+        revenue: 0,
+        original_language: "en",
+        release_date: "",
+        production_companies: [],
+        production_countries: [],
+        release_dates: { results: [] },
+        spoken_languages: [],
+        status: "",
+        video: false,
+        videos: { results: [] },
+        vote_average: 0,
+        vote_count: 0
+      };
 
       return data;
     } catch (e) {
@@ -536,8 +564,8 @@ class TheMovieDb extends ExternalAPI implements TvShowProvider {
             originalLanguage && originalLanguage !== 'all'
               ? originalLanguage
               : originalLanguage === 'all'
-              ? undefined
-              : this.originalLanguage,
+                ? undefined
+                : this.originalLanguage,
           // Set our release date values, but check if one is set and not the other,
           // so we can force a past date or a future date. TMDB Requires both values if one is set!
           'primary_release_date.gte':
@@ -630,8 +658,8 @@ class TheMovieDb extends ExternalAPI implements TvShowProvider {
             originalLanguage && originalLanguage !== 'all'
               ? originalLanguage
               : originalLanguage === 'all'
-              ? undefined
-              : this.originalLanguage,
+                ? undefined
+                : this.originalLanguage,
           include_null_first_air_dates: includeEmptyReleaseDate,
           with_genres: genre,
           with_networks: network,
@@ -764,15 +792,15 @@ class TheMovieDb extends ExternalAPI implements TvShowProvider {
     language = this.locale,
   }:
     | {
-        externalId: string;
-        type: 'imdb';
-        language?: string;
-      }
+      externalId: string;
+      type: 'imdb';
+      language?: string;
+    }
     | {
-        externalId: number;
-        type: 'tvdb';
-        language?: string;
-      }): Promise<TmdbExternalIdResponse> {
+      externalId: number;
+      type: 'tvdb';
+      language?: string;
+    }): Promise<TmdbExternalIdResponse> {
     try {
       const data = await this.get<TmdbExternalIdResponse>(
         `/find/${externalId}`,

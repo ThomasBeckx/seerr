@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package metadata_cache.v1;
+
+service MetadataCacheService {
+  rpc GetMovie(GetMovieRequest) returns (GetMovieResponse) {}
+}
+
+message GetMovieRequest {
+  MovieIdentifier id = 1;
+}
+
+message GetMovieResponse {
+  MovieMetadata metadata = 1;
+}
+
+message MovieIdentifier {
+  oneof id {
+    // References
+    MovieReference movie_reference = 1;
+    // External IDs
+    string tmdb_id = 2;
+    string imdb_id = 3;
+  }
+}
+
+message MovieReference {
+  string title = 1;
+  int32 year = 2;
+}
+
+message MovieMetadata {
+  string title = 1;
+  int32 year = 2;
+  string description = 3;
+  // External IDs
+  string tmdb_id = 100;
+  string imdb_id = 101;
+}
